@@ -236,20 +236,32 @@ async def receive_otp(update: Update, context: ContextTypes.DEFAULT_TYPE):
     code_verifier = state["code_verifier"]
 
     try:
-        resp = submit_otp(session, phone, otp, lc, headers)
-        if resp.status_code != 200 or not resp.json().get("status"):
-            await update.message.reply_text("Invalid OTP or verify failed. Restart with /login")
-            del pending_logins[user_id]
+        resp = url_authorize(session, code_challenge, headers)
+        if resp.status_code != 200:
+            await update.message.reply_text(f"Authorize failed: {resp.status_code} - {resp.text[:200]}")
+            return ConversationHandler.END
+        login_challenge = urllib.parse.parse_qs(urllib.parse.urlparse(resp.url).query)["login_challenge"][0]
+        otp_resp = send_otp(session, phone, login_challenge, "sms", headers)
+        try:
+            otp_json = otp_resp.json()
+        except Exception:
+            await update.message.reply_text(f"OTP response not JSON: {otp_resp.status_code} - {otp_resp.text[:300]}")
+            return ConversationHandler.END
+        if not otp_json.get("status"):
+            await update.message.reply_text(f"OTP send failed: {otp_json}")
             return ConversationHandler.END
 
-        redirect_url = resp.json()["redirect_to"]
-        resp = session.get(redirect_url)
-        consent_challenge = urllib.parse.parse_qs(urllib.parse.urlparse(resp.url).query)['consent_challenge'][0]
-        resp = post_consent(session, consent_challenge, headers)
-        if resp.status_code != 200 or not resp.json().get("status"):
-            await update.message.reply_text("Consent step failed.")
-            del pending_logins[user_id]
-            return ConversationHandler.END
+        pending_logins[user_id].update({
+            "session": session,
+            "headers": headers,
+            "login_challenge": login_challenge,
+            "code_verifier": code_verifier
+        })
+        await update.message.reply_text(f"OTP sent to {phone} via SMS. Reply with the OTP code.")
+        return OTP
+    except Exception as e:
+        await update.message.reply_text(f"Error initiating login: {e}")
+        return ConversationHandler.END
 
         redirect_url = resp.json()["redirect_to"]
         resp = session.get(redirect_url)
