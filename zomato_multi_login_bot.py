@@ -184,7 +184,7 @@ async def login_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pending_logins[user_id] = {"phone": phone, "otp_pref": "sms"}
 
     # Generate fresh device + session
-    session = requests.Session(impersonate="chrome99_android", default_headers=False)
+    session = requests.Session(impersonate="chrome120", default_headers=False)
     code_verifier = secrets.token_urlsafe(32)
     digest = hashlib.sha256(code_verifier.encode()).digest()
     code_challenge = base64.urlsafe_b64encode(digest).decode().rstrip('=')
